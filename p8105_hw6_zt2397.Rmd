@@ -105,3 +105,22 @@ highest_city = city_results |> filter(OR == max(OR))
 ```
 
 Most cities (`r sum(city_results$OR < 1)` out of `r nrow(city_results)`) have an OR below 1, so homicides with male victims are generally less likely to be solved than those with female victims. `r lowest_city$city_state` has the lowest OR (`r round(lowest_city$OR, 2)`) and `r highest_city$city_state` has the highest (`r round(highest_city$OR, 2)`). In `r sum(city_results$OR_upper < 1)` cities the CI is fully below 1, which means the difference is significant there. For the rest, the CI crosses 1, so we can't say there's a real difference. Some cities, like Albuquerque, Stockton, and Fresno, have very wide CIs, probably because they have fewer homicides with female victims.
+
+
+## Problem 2
+
+```{r}
+library(p8105.datasets)
+data("weather_df")
+
+view(weather_df)
+```
+
+```{r}
+
+# weather_df has several stations, so keep only Central Park
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp)
+```
