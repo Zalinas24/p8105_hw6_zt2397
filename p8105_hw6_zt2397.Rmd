@@ -1,0 +1,107 @@
+---
+title: "p8105_hw6_zt2397"
+author: "Zaid Torres (zt2397)"
+date: "2026-12-02"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# loading the packages
+library(tidyverse)
+```
+
+## Problem 1
+
+```{r}
+homicide_df =
+  read_csv("data/homicide-data.csv") |>
+  mutate(
+    # str_to_upper fixes "Milwaukee, wI" in the raw data
+    city_state = str_c(city, ", ", str_to_upper(state)),
+    # only "Closed by arrest" counts as resolved
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age),  # "Unknown" ages become NA (gives a warning)
+    victim_race = fct_relevel(victim_race, "White")
+  ) |>
+  filter(
+    # Dallas, Phoenix, and Kansas City don't report race; Tulsa, AL is a data entry error
+    !(city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL")),
+    victim_race %in% c("White", "Black")  # capitalized in the raw data
+  )
+```
+
+```{r}
+baltimore_logistic =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD") |>
+  glm(resolved ~ victim_age + victim_sex + victim_race, data = _, family = binomial())
+
+# estimates are log odds ratios, so exponentiate to get the OR and 95% CI
+baltimore_or =
+  baltimore_logistic |>
+  broom::tidy() |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    OR_lower = exp(estimate - 1.96 * std.error),
+    OR_upper = exp(estimate + 1.96 * std.error)
+  ) |>
+  select(term, OR, OR_lower, OR_upper)
+
+baltimore_or |> knitr::kable(digits = 3)
+```
+
+In Baltimore, the adjusted odds ratio for solving homicides comparing male victims to female victims is `r round(baltimore_or$OR, 3)` (95% CI: `r round(baltimore_or$OR_lower, 3)`, `r round(baltimore_or$OR_upper, 3)`). Homicides with male victims have about `r round((1 - baltimore_or$OR) * 100)`% lower odds of being solved than those with female victims, keeping age and race fixed.
+
+```{r}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    # fit one model per city, then tidy each one
+    models = map(data, \(df) glm(resolved ~ victim_age + victim_sex + victim_race,
+                                 data = df, family = binomial())),
+    results = map(models, broom::tidy)
+  ) |>
+  select(city_state, results) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    OR_lower = exp(estimate - 1.96 * std.error),
+    OR_upper = exp(estimate + 1.96 * std.error)
+  ) |>
+  select(city_state, OR, OR_lower, OR_upper)
+
+city_results |> knitr::kable(digits = 3)
+```
+
+### Plot
+
+```{r, fig.height = 8}
+# reorder cities by OR so the plot is sorted
+city_results |>
+  mutate(city_state = fct_reorder(city_state, OR)) |>
+  ggplot(aes(x = city_state, y = OR)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = OR_lower, ymax = OR_upper)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +  # OR = 1 means no difference
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Adjusted OR (male vs. female victims)",
+    title = "Odds of solving homicides, male vs. female victims"
+  )
+```
+
+```{r}
+# values used in the comment below
+lowest_city = city_results |> filter(OR == min(OR))
+highest_city = city_results |> filter(OR == max(OR))
+```
+
+Most cities (`r sum(city_results$OR < 1)` out of `r nrow(city_results)`) have an OR below 1, so homicides with male victims are generally less likely to be solved than those with female victims. `r lowest_city$city_state` has the lowest OR (`r round(lowest_city$OR, 2)`) and `r highest_city$city_state` has the highest (`r round(highest_city$OR, 2)`). In `r sum(city_results$OR_upper < 1)` cities the CI is fully below 1, which means the difference is significant there. For the rest, the CI crosses 1, so we can't say there's a real difference. Some cities, like Albuquerque, Stockton, and Fresno, have very wide CIs, probably because they have fewer homicides with female victims.
