@@ -82,7 +82,7 @@ city_results |> knitr::kable(digits = 3)
 
 ### Plot
 
-```{r, fig.height = 8}
+```{r cityplot, fig.height = 8}
 # reorder cities by OR so the plot is sorted
 city_results |>
   mutate(city_state = fct_reorder(city_state, OR)) |>
@@ -148,12 +148,14 @@ boot_estimates =
 
 ### Plots
 
-```{r}
+```{r rsquared}
 boot_estimates |>
   ggplot(aes(x = r_squared)) +
   geom_density() +
   labs(x = "r squared", title = "Bootstrap distribution of r squared")
+```
 
+```{r ratio}
 # a few extreme ratios stretch the x-axis, so only plot the middle range
 boot_estimates |>
   filter(beta_ratio > -3000, beta_ratio < 1000) |>
@@ -182,3 +184,26 @@ boot_ci |> knitr::kable(digits = 3)
 ```
 
 The 95% confidence interval for r squared is (`r round(boot_ci$r_squared_lower, 3)`, `r round(boot_ci$r_squared_upper, 3)`), and the 95% confidence interval for beta1 / beta2 is (`r round(boot_ci$ratio_lower, 1)`, `r round(boot_ci$ratio_upper, 1)`). The interval for beta1 / beta2 is very wide and includes 0, so this ratio isn't estimated well with these data.
+
+
+## Problem 3
+
+```{r}
+birthweight_df =
+  read_csv("data/birthweight.csv") |>
+  mutate(
+    # change coded numbers to labeled factors
+    babysex = factor(case_match(babysex, 1 ~ "male", 2 ~ "female")),
+    frace = factor(case_match(frace, 1 ~ "White", 2 ~ "Black", 3 ~ "Asian",
+                              4 ~ "Puerto Rican", 8 ~ "Other", 9 ~ "Unknown")),
+    mrace = factor(case_match(mrace, 1 ~ "White", 2 ~ "Black", 3 ~ "Asian",
+                              4 ~ "Puerto Rican", 8 ~ "Other")),
+    malform = factor(case_match(malform, 0 ~ "absent", 1 ~ "present"))
+  )
+
+# total number of missing values
+sum(is.na(birthweight_df))
+```
+
+The data has 4,342 babies and 20 variables, with no missing data. The variable names were already clean, so I only changed the coded variables (`babysex`, `frace`, `mrace`, `malform`) to factors with labels. `pnumlbw` and `pnumsga` are 0 for every baby, so they can't be used as predictors.
+
