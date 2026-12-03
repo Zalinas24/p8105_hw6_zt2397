@@ -112,12 +112,9 @@ Most cities (`r sum(city_results$OR < 1)` out of `r nrow(city_results)`) have an
 ```{r}
 library(p8105.datasets)
 data("weather_df")
-
-view(weather_df)
 ```
 
 ```{r}
-
 # weather_df has several stations, so keep only Central Park
 central_park_df =
   weather_df |>
@@ -147,6 +144,41 @@ boot_estimates =
   pivot_wider(names_from = term, values_from = estimate) |>
   mutate(beta_ratio = tmin / prcp) |>
   select(.id, r_squared, beta_ratio)
-
-boot_estimates
 ```
+
+### Plots
+
+```{r}
+boot_estimates |>
+  ggplot(aes(x = r_squared)) +
+  geom_density() +
+  labs(x = "r squared", title = "Bootstrap distribution of r squared")
+
+# a few extreme ratios stretch the x-axis, so only plot the middle range
+boot_estimates |>
+  filter(beta_ratio > -3000, beta_ratio < 1000) |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_histogram(bins = 100) +
+  labs(x = "beta1 / beta2", title = "Bootstrap distribution of beta1 / beta2 (middle range)")
+```
+
+The distribution of r squared is roughly bell-shaped and narrow, centered around 0.91. This means `tmin` and `prcp` explain most of the variation in `tmax`, and this stays about the same across bootstrap samples.
+
+The distribution of beta1 / beta2 is very spread out with extreme values in both directions. This happens because the coefficient for `prcp` is very close to zero, so dividing by it gives very large and unstable values. Most estimates are negative, centered around -500. The plot only shows estimates between -3000 and 1000, since a few extreme values would otherwise make the plot unreadable.
+
+### Confidence intervals
+
+```{r}
+boot_ci =
+  boot_estimates |>
+  summarize(
+    r_squared_lower = quantile(r_squared, 0.025),
+    r_squared_upper = quantile(r_squared, 0.975),
+    ratio_lower = quantile(beta_ratio, 0.025),
+    ratio_upper = quantile(beta_ratio, 0.975)
+  )
+
+boot_ci |> knitr::kable(digits = 3)
+```
+
+The 95% confidence interval for r squared is (`r round(boot_ci$r_squared_lower, 3)`, `r round(boot_ci$r_squared_upper, 3)`), and the 95% confidence interval for beta1 / beta2 is (`r round(boot_ci$ratio_lower, 1)`, `r round(boot_ci$ratio_upper, 1)`). The interval for beta1 / beta2 is very wide and includes 0, so this ratio isn't estimated well with these data.
