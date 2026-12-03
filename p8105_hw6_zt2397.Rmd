@@ -124,3 +124,29 @@ central_park_df =
   filter(name == "CentralPark_NY") |>
   select(tmax, tmin, prcp)
 ```
+
+```{r}
+set.seed(1)
+
+boot_results =
+  central_park_df |>
+  modelr::bootstrap(n = 5000) |>
+  mutate(
+    models = map(strap, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    glance_res = map(models, broom::glance),
+    tidy_res = map(models, broom::tidy)
+  )
+
+# r^2 comes from glance, the betas come from tidy and need to be put side by side
+boot_estimates =
+  boot_results |>
+  mutate(r_squared = map_dbl(glance_res, \(g) g[["r.squared"]])) |>
+  select(.id, r_squared, tidy_res) |>
+  unnest(tidy_res) |>
+  select(.id, r_squared, term, estimate) |>
+  pivot_wider(names_from = term, values_from = estimate) |>
+  mutate(beta_ratio = tmin / prcp) |>
+  select(.id, r_squared, beta_ratio)
+
+boot_estimates
+```
