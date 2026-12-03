@@ -207,3 +207,70 @@ sum(is.na(birthweight_df))
 
 The data has 4,342 babies and 20 variables, with no missing data. The variable names were already clean, so I only changed the coded variables (`babysex`, `frace`, `mrace`, `malform`) to factors with labels. `pnumlbw` and `pnumsga` are 0 for every baby, so they can't be used as predictors.
 
+### My model
+
+I chose predictors based on what I'd expect to affect birthweight. Baby size at birth (`bhead`, `blength`) and gestational age (`gaweeks`) should be strongly related to weight. I also included baby's sex, mother's weight at delivery (`delwt`), mother's race (`mrace`), and smoking during pregnancy (`smoken`), since these are known risk factors for lower or higher birthweight. I left out variables that overlap a lot with ones already in the model, like `ppwt` and `ppbmi`, which are closely related to `delwt`.
+
+```{r}
+my_model = lm(bwt ~ bhead + blength + gaweeks + babysex + delwt + mrace + smoken,
+              data = birthweight_df)
+
+my_model |>
+  broom::tidy() |>
+  knitr::kable(digits = 3)
+```
+
+```{r residuals}
+birthweight_df |>
+  modelr::add_predictions(my_model) |>
+  modelr::add_residuals(my_model) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(x = "Fitted values (grams)", y = "Residuals (grams)",
+       title = "Residuals vs. fitted values for my model")
+```
+
+Most residuals are spread evenly around 0 for fitted values between about 2,000 and 4,000 grams, which is where most babies are. At low fitted values there are fewer babies, and a few of them have very large positive residuals, meaning the model predicted a much lower weight than the actual one. The model doesn't fit very small babies as well.
+
+### Comparing models
+
+```{r}
+set.seed(1)
+
+cv_df =
+  modelr::crossv_mc(birthweight_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  ) |>
+  mutate(
+    my_mod = map(train, \(df) lm(bwt ~ bhead + blength + gaweeks + babysex + delwt + mrace + smoken,
+                                 data = df)),
+    main_mod = map(train, \(df) lm(bwt ~ blength + gaweeks, data = df)),
+    # * includes all two-way interactions and the three-way interaction
+    interaction_mod = map(train, \(df) lm(bwt ~ bhead * blength * babysex, data = df))
+  ) |>
+  mutate(
+    rmse_my = map2_dbl(my_mod, test, \(mod, df) modelr::rmse(mod, df)),
+    rmse_main = map2_dbl(main_mod, test, \(mod, df) modelr::rmse(mod, df)),
+    rmse_interaction = map2_dbl(interaction_mod, test, \(mod, df) modelr::rmse(mod, df))
+  )
+```
+
+```{r rmse}
+cv_df |>
+  select(starts_with("rmse")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse",
+    names_prefix = "rmse_"
+  ) |>
+  mutate(model = fct_inorder(model)) |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin() +
+  labs(x = "Model", y = "RMSE", title = "Cross-validated prediction error by model")
+```
+
+My model has the lowest prediction error (RMSE around 275), followed by the interaction model (around 290). The model with only length and gestational age has the highest error (around 335). This makes sense since it leaves out head circumference, which is a strong predictor of birthweight. My model and the interaction model are fairly close, but my model does a little better, probably because it includes information about the mother, like race, weight, and smoking.
